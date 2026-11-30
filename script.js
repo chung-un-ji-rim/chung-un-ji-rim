@@ -179,7 +179,7 @@ app.post('/editPost', (req, res) => {
   if (!req.session.userId) {
     return res.send('로그인 후에 글을 수정할 수 있어요.');
   }
-  const { id, title, content } = req.body;
+  const { id, title, content, source } = req.body;
   const post = db.prepare('SELECT * FROM posts WHERE id = ?').get(id);
   if (!post) {
     return res.send('존재하지 않는 글이에요.');
@@ -190,7 +190,7 @@ app.post('/editPost', (req, res) => {
   if (!title || !content) {
     return res.send('제목과 내용을 모두 입력해주세요.');
   }
-  db.prepare('UPDATE posts SET title = ?, content = ? WHERE id = ?').run(title, content, id);
+  db.prepare('UPDATE posts SET title = ?, content = ?, source = ? WHERE id = ?').run(title, content, source, id);
   res.send('수정 성공');
 });
 
