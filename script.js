@@ -29,8 +29,46 @@ db.exec(`
   )
 `); 
 
+//tags db
+db.exec(`
+  CREATE TABLE IF NOT EXISTS tags (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT UNIQUE NOT NULL
+  )
+`);
+
+//post_tags db
+db.exec(`
+  CREATE TABLE IF NOT EXISTS post_tags (
+    post_id INTEGER NOT NULL,
+    tag_id INTEGER NOT NULL
+  )
+`);
+
+function linkTags(postId, tagsString) {
+  db.prepare('DELETE FROM post_tags WHERE post_id = ?').run(postId);
+
+  const tagNames = [...new Set((tagsString || '').split(',').map(t => t.trim()).filter(t => t !== ''))];
+
+  for (const tagName of tagNames) {
+    let tag = db.prepare('SELECT * FROM tags WHERE name = ?').get(tagName);
+    if (!tag) {
+      const tagResult = db.prepare('INSERT INTO tags (name) VALUES (?)').run(tagName);
+      tag = { id: tagResult.lastInsertRowid };
+    }
+    db.prepare('INSERT INTO post_tags (post_id, tag_id) VALUES (?, ?)').run(postId, tag.id);
+  }
+}
+
+function getTagsForPost(postId) {
+  return db.prepare(`
+    SELECT tags.name FROM tags
+    JOIN post_tags ON tags.id = post_tags.tag_id
+    WHERE post_tags.post_id = ?
+  `).all(postId).map(t => t.name);
+}
+
 app.use(express.urlencoded({ extended: true }));
-app.use(express.static(__dirname));
 app.use(session({
   secret: '1234567890',
   resave: false,
@@ -114,19 +152,25 @@ app.post('/post', (req, res) => {
   if (!category || category === '선택 안 함') {
     return res.send('대분야를 선택해주세요.');
 }
-  
-  db.prepare('INSERT INTO posts (username, title, content, category, source) VALUES (?, ?, ?, ?, ?)').run(username, title, content, category, source);
+  const result = db.prepare('INSERT INTO posts (username, title, content, category, source) VALUES (?, ?, ?, ?, ?)').run(username, title, content, category, source);
+  linkTags(result.lastInsertRowid, req.body.tags);
   res.send('게시 성공');
 });
 
 app.post('/getPosts', (req, res) => {
   const posts = db.prepare('SELECT * FROM posts ORDER BY created_at DESC').all();
+  posts.forEach(post => {
+    post.tags = getTagsForPost(post.id);
+  });
   res.json(posts);
 });
 
 app.post('/getPost', (req, res) => {
   const { id } = req.body;
   const post = db.prepare('SELECT * FROM posts WHERE id = ?').get(id);
+  if (post) {
+    post.tags = getTagsForPost(post.id);
+  }
   res.json(post || null);
 });
 
@@ -142,6 +186,7 @@ app.post('/deletePost', (req, res) => {
   if (post.username !== req.session.userId) {
     return res.send('자신의 글만 삭제할 수 있어요.');
   }
+  db.prepare('DELETE FROM post_tags WHERE post_id = ?').run(id);
   db.prepare('DELETE FROM posts WHERE id = ?').run(id);
   res.send('삭제 성공');
 });
@@ -161,13 +206,16 @@ app.post('/editPost', (req, res) => {
   if (!title || !content) {
     return res.send('제목과 내용을 모두 입력해주세요.');
   }
-  db.prepare('UPDATE posts SET title = ?, content = ?, source = ? WHERE id = ?').run(title, content, source, id);
+  db.prepare('UPDATE posts SET title = ?, content = ?, source = ? WHERE id = ?').run(title, content, source || '', id);
+  linkTags(id, req.body.tags);
   res.send('수정 성공');
 });
 
-//HTML 파일 제공
-app.get('/knowledge/:id', (req, res) => {
-  res.sendFile(path.join(__dirname, 'knowledge.html'));
+// 운영 배포용: `cd frontend && npm run build`로 만든 결과물을 Express가 직접 서빙
+// (개발 중에는 frontend에서 `npm run dev`로 띄운 Vite가 이 API로 proxy함)
+app.use(express.static(path.join(__dirname, 'frontend/dist')));
+app.get(/^\/(?!signup|login|logout|me|post|getPosts|getPost|editPost|deletePost).*/, (req, res) => {
+  res.sendFile(path.join(__dirname, 'frontend/dist/index.html'));
 });
 
 app.listen(3000, () => {
