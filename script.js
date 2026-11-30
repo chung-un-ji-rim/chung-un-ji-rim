@@ -29,6 +29,22 @@ db.exec(`
   )
 `); 
 
+//tags db
+db.exec(`
+  CREATE TABLE IF NOT EXISTS tags (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT UNIQUE NOT NULL
+  )
+`);
+
+//post_tags db
+db.exec(`
+  CREATE TABLE IF NOT EXISTS post_tags (
+    post_id INTEGER NOT NULL,
+    tag_id INTEGER NOT NULL
+  )
+`);
+
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(__dirname));
 app.use(session({
@@ -104,6 +120,7 @@ app.post('/post', (req, res) => {
   const title = req.body.title || '제목 없음';
   const category = req.body.category || '선택 안 함';
   const source = req.body.source || '';
+  const tags = req.body.tags || '';
 
   if (!content) {
     return res.send('글 내용을 입력해주세요.');
@@ -116,6 +133,18 @@ app.post('/post', (req, res) => {
 }
 
   db.prepare('INSERT INTO posts (username, title, content, category, source) VALUES (?, ?, ?, ?, ?)').run(username, title, content, category, source);
+  const postId = db.prepare('SELECT last_insert_rowid() AS id').get().id;
+
+  const tagNames = [...new Set((req.body.tags || '').split(',').map(t => t.trim()).filter(t => t !== ''))];
+
+  for (const tagName of tagNames) {
+    let tag = db.prepare('SELECT * FROM tags WHERE name = ?').get(tagName);
+    if (!tag) {
+      const tagResult = db.prepare('INSERT INTO tags (name) VALUES (?)').run(tagName);
+      tag = { id: tagResult.lastInsertRowid};
+    }
+    db.prepare('INSERT INTO post_tags (post_id, tag_id) VALUES (?, ?)').run(postId, tag.id);
+  }
   res.send('게시 성공');
 });
 
@@ -150,7 +179,7 @@ app.post('/editPost', (req, res) => {
   if (!req.session.userId) {
     return res.send('로그인 후에 글을 수정할 수 있어요.');
   }
-  const { id, title, content, source } = req.body;
+  const { id, title, content } = req.body;
   const post = db.prepare('SELECT * FROM posts WHERE id = ?').get(id);
   if (!post) {
     return res.send('존재하지 않는 글이에요.');
@@ -161,7 +190,7 @@ app.post('/editPost', (req, res) => {
   if (!title || !content) {
     return res.send('제목과 내용을 모두 입력해주세요.');
   }
-  db.prepare('UPDATE posts SET title = ?, content = ?, source = ? WHERE id = ?').run(title, content, source, id);
+  db.prepare('UPDATE posts SET title = ?, content = ? WHERE id = ?').run(title, content, id);
   res.send('수정 성공');
 });
 

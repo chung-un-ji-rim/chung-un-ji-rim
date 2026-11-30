@@ -30,6 +30,7 @@ fetch('/me')
                     <input type="text" name="title" value="${escapeHtml(post.title)}">
                     <textarea name="content">${escapeHtml(post.content)}</textarea>
                     <input type="text" name="source" value="${escapeHtml(post.source)}">
+                    <input type="text" name="tags" value="${escapeHtml(post.tags)}">
                     <button type="submit">수정</button>
                 </form>
             ` : '';
