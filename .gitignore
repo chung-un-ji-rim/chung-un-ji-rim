@@ -1,2 +1,4 @@
 node_modules/
 database.db
+frontend/node_modules/
+frontend/dist/
