@@ -152,7 +152,6 @@ app.post('/post', (req, res) => {
   if (!category || category === '선택 안 함') {
     return res.send('대분야를 선택해주세요.');
 }
-
   const result = db.prepare('INSERT INTO posts (username, title, content, category, source) VALUES (?, ?, ?, ?, ?)').run(username, title, content, category, source);
   linkTags(result.lastInsertRowid, req.body.tags);
   res.send('게시 성공');
